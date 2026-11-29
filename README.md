@@ -6,6 +6,32 @@ ReleaseCheck is a full-stack release checklist management application built with
 
 ---
 
+## Summary: What Was Built, Issues Fixed & Improvements
+
+### What I Worked On
+- Built a responsive **React + TypeScript** SPA (`frontend/`) with a clean table/card release list, reusable create/update form, 7-step release checklist, live progress indicators, and delete confirmation dialog.
+- Built a production-ready **Express + Apollo GraphQL** backend (`backend/`) connected to **Supabase PostgreSQL** via **Prisma ORM v6** (`DATABASE_URL` pooler + `DIRECT_URL` migrations).
+- Connected frontend and backend end-to-end with **Apollo Client**, replacing all mock data and `localStorage` with live database persistence.
+
+### Root Causes Diagnosed & Fixed
+1. **Missing `public.releases` table**: Local Prisma migration `20261129000000_init` had not yet been deployed to Supabase (`npx prisma migrate deploy` resolved this without data loss).
+2. **Empty list showing connection error**: A CORS mismatch between Vite ports (`5173` vs `5174`) caused the backend to throw HTTP `500` without CORS headers, making `fetch` fail and masking an empty `[]` response as `"Unable to reach the ReleaseCheck backend API"`. Fixed by allowing local Vite dev origins in development, returning `403` for disallowed origins, and cleanly separating **Loading / Error / Empty (`No releases yet`) / Table** UI states.
+3. **Checklist persistence & form state sync**: Prevented `toggleReleaseStep` responses from overwriting unsaved form text edits (`syncedReleaseIdRef`), locked concurrent checkbox clicks during in-flight mutations, and separated checklist fetch errors from list errors with independent retry handling.
+
+### Key Improvements
+- **Automatic backend status derivation**: Status (`planned` / `ongoing` / `done`) is never stored or manually edited—it is always computed dynamically from `completedSteps`.
+- **Optimistic concurrency control (`version`)**: Atomic `updateMany` retries prevent lost updates when checklist steps are toggled concurrently.
+- **Strict validation & standardized errors**: Zod input validation, GraphQL error codes (`BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `DATABASE_ERROR`), and clean API error formatting in Apollo Client.
+- **DevOps & testing**: Added Vitest + Supertest backend tests, Vitest + Apollo `MockedProvider` frontend tests, Dockerfile + `docker-compose.yaml`, and a k6 load test script.
+
+### Tech Stack Used
+- **Frontend**: React 18, TypeScript, Vite, Apollo Client v4, Plain CSS, Lucide React
+- **Backend**: Node.js, TypeScript, Express, Apollo Server 4, GraphQL, Zod, `express-rate-limit`
+- **Database**: Supabase PostgreSQL, Prisma ORM v6
+- **Testing & Infra**: Vitest, React Testing Library, Supertest, k6, Docker, Docker Compose, Render
+
+---
+
 ## System Architecture
 
 ```text
@@ -183,18 +209,3 @@ k6 run load-tests/release-load-test.js
 
 ---
 
-## Deployment Configuration
-
-### Backend (Render)
-- **Root Directory**: `backend`
-- **Build Command**: `npm ci && npm run prisma:generate && npm run build`
-- **Pre-Deploy Command**: `npm run prisma:migrate:deploy`
-- **Start Command**: `npm run start`
-- **Health Check Path**: `/health`
-- **Environment Variables**: `NODE_ENV=production`, `PORT=4000`, `FRONTEND_URL=https://<your-frontend-domain>`, `DATABASE_URL`, `DIRECT_URL`
-
-### Frontend (Vercel / Netlify / Render Static Site)
-- **Root Directory**: `frontend`
-- **Build Command**: `npm ci && npm run build`
-- **Publish Directory**: `dist`
-- **Environment Variable**: `VITE_GRAPHQL_URL=https://<your-backend-domain>/graphql`

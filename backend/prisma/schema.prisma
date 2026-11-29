@@ -1,0 +1,25 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Release {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @db.VarChar(150)
+  releaseDate    DateTime @map("release_date")
+  additionalInfo String?  @map("additional_info") @db.Text
+  completedSteps String[] @default([]) @map("completed_steps")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([releaseDate(sort: Desc)], map: "idx_releases_release_date")
+  @@index([createdAt(sort: Desc)], map: "idx_releases_created_at")
+  @@index([name], map: "idx_releases_name")
+  @@map("releases")
+}

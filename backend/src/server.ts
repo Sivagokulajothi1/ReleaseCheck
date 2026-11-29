@@ -1,23 +1,23 @@
-import http from 'node:http';
-import { pathToFileURL } from 'node:url';
-import { ApolloServer } from '@apollo/server';
-import { expressMiddleware } from '@apollo/server/express4';
-import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
-import cors from 'cors';
-import express, { Express } from 'express';
-import rateLimit from 'express-rate-limit';
+import http from "node:http";
+import { pathToFileURL } from "node:url";
+import { ApolloServer } from "@apollo/server";
+import { expressMiddleware } from "@apollo/server/express4";
+import { ApolloServerPluginDrainHttpServer } from "@apollo/server/plugin/drainHttpServer";
+import cors, { CorsOptions } from "cors";
+import express, { Express } from "express";
+import rateLimit from "express-rate-limit";
 import {
   connectDatabase,
   disconnectDatabase,
   prisma,
-} from './config/database.js';
-import { env } from './config/env.js';
-import { createContext, GraphQLContext } from './graphql/context.js';
-import { resolvers } from './graphql/resolvers.js';
-import { typeDefs } from './graphql/schema.js';
-import { errorHandler } from './middleware/errorHandler.js';
-import { ReleaseRepository } from './services/release.service.js';
-import { AppError } from './utils/errors.js';
+} from "./config/database.js";
+import { env } from "./config/env.js";
+import { createContext, GraphQLContext } from "./graphql/context.js";
+import { resolvers } from "./graphql/resolvers.js";
+import { typeDefs } from "./graphql/schema.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import { ReleaseRepository } from "./services/release.service.js";
+import { AppError } from "./utils/errors.js";
 
 export interface CreateAppOptions {
   db?: ReleaseRepository;
@@ -31,30 +31,30 @@ export interface AppInstance {
 }
 
 export async function createApp(
-  options: CreateAppOptions = {}
+  options: CreateAppOptions = {},
 ): Promise<AppInstance> {
   const db = options.db ?? prisma;
-  const enableRateLimit = options.enableRateLimit ?? env.nodeEnv !== 'test';
+  const enableRateLimit = options.enableRateLimit ?? env.nodeEnv !== "test";
 
   const app = express();
   const httpServer = http.createServer(app);
 
-  app.set('trust proxy', 1);
+  app.set("trust proxy", 1);
 
   const apolloServer = new ApolloServer<GraphQLContext>({
     typeDefs,
     resolvers,
     plugins: [ApolloServerPluginDrainHttpServer({ httpServer })],
-    includeStacktraceInErrorResponses: env.nodeEnv !== 'production',
+    includeStacktraceInErrorResponses: env.nodeEnv !== "production",
     formatError: (formattedError) => {
-      if (env.nodeEnv === 'production') {
+      if (env.nodeEnv === "production") {
         const { extensions, message, locations, path } = formattedError;
         const safeExtensions = extensions
           ? {
-              code: extensions.code ?? 'INTERNAL_SERVER_ERROR',
+              code: extensions.code ?? "INTERNAL_SERVER_ERROR",
               ...(extensions.details ? { details: extensions.details } : {}),
             }
-          : { code: 'INTERNAL_SERVER_ERROR' };
+          : { code: "INTERNAL_SERVER_ERROR" };
 
         return {
           message,
@@ -69,37 +69,47 @@ export async function createApp(
 
   await apolloServer.start();
 
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow non-browser clients (curl, server health probes, Supertest) with no Origin header
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        if (env.corsOrigins.includes(origin)) {
-          callback(null, true);
-          return;
-        }
-        callback(
-          new AppError(
-            'BAD_USER_INPUT',
-            `Origin "${origin}" is not allowed by CORS policy.`,
-            403
-          )
-        );
-      },
-      methods: ['GET', 'POST', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
-      credentials: true,
-    })
+  const allowedOrigins = Array.from(
+    new Set(["http://localhost:5173", ...env.corsOrigins]),
   );
 
-  app.use(express.json({ limit: '1mb' }));
+  const corsOptions: CorsOptions = {
+    origin: (origin, callback) => {
+      // Allow server-to-server requests, curl, and health probes with no Origin header
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      const normalizedOrigin = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes(normalizedOrigin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(
+        new AppError(
+          "BAD_USER_INPUT",
+          `Origin "${origin}" is not allowed by CORS policy.`,
+          403,
+        ),
+      );
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+    optionsSuccessStatus: 204,
+  };
+
+  // Register CORS and preflight handling BEFORE GraphQL routes and rate limiting
+  app.use(cors(corsOptions));
+  app.options("*", cors(corsOptions));
+
+  app.use(express.json({ limit: "1mb" }));
 
   // Lightweight liveness probe for container & Render platform health checks
-  app.get('/health', (_req, res) => {
-    res.status(200).json({ status: 'ReleaseCheck API is running' });
+  app.get("/health", (_req, res) => {
+    res.status(200).json({ status: "ReleaseCheck API is running" });
   });
 
   if (enableRateLimit) {
@@ -108,23 +118,24 @@ export async function createApp(
       max: env.rateLimitMaxRequests,
       standardHeaders: true,
       legacyHeaders: false,
+      skip: (req) => req.method === "OPTIONS",
       message: {
         errors: [
           {
-            message: 'Too many requests. Please slow down and try again.',
-            extensions: { code: 'RATE_LIMITED' },
+            message: "Too many requests. Please slow down and try again.",
+            extensions: { code: "RATE_LIMITED" },
           },
         ],
       },
     });
-    app.use('/graphql', graphqlLimiter);
+    app.use("/graphql", graphqlLimiter);
   }
 
   app.use(
-    '/graphql',
+    "/graphql",
     expressMiddleware(apolloServer, {
       context: async () => createContext(db),
-    })
+    }),
   );
 
   app.use(errorHandler);
@@ -137,9 +148,9 @@ async function startServer(): Promise<void> {
   const { httpServer, apolloServer } = await createApp();
 
   await new Promise<void>((resolve) => {
-    httpServer.listen(env.port, () => {
+    httpServer.listen(env.port, "0.0.0.0", () => {
       console.log(
-        `ReleaseCheck GraphQL server ready at http://localhost:${env.port}/graphql`
+        `ReleaseCheck GraphQL server ready at http://0.0.0.0:${env.port}/graphql`,
       );
       resolve();
     });
@@ -155,21 +166,21 @@ async function startServer(): Promise<void> {
     process.exit(0);
   };
 
-  process.on('SIGINT', () => {
-    void shutdown('SIGINT');
+  process.on("SIGINT", () => {
+    void shutdown("SIGINT");
   });
-  process.on('SIGTERM', () => {
-    void shutdown('SIGTERM');
+  process.on("SIGTERM", () => {
+    void shutdown("SIGTERM");
   });
 }
 
 const isEntryPoint =
-  typeof process.argv[1] === 'string' &&
+  typeof process.argv[1] === "string" &&
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isEntryPoint) {
   startServer().catch(async (error) => {
-    console.error('Failed to start ReleaseCheck server:', error);
+    console.error("Failed to start ReleaseCheck server:", error);
     await disconnectDatabase().catch(() => undefined);
     process.exit(1);
   });

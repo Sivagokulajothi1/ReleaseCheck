@@ -86,18 +86,22 @@ export function parseEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
 
   const configuredOrigins = rawOrigins
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter((origin) => origin.length > 0 && origin !== '*');
 
-  const corsOrigins = Array.from(
-    new Set([...configuredOrigins, ...devDefaultOrigins])
-  );
-
-  if (data.NODE_ENV === 'production' && corsOrigins.length === 0) {
+  if (data.NODE_ENV === 'production' && configuredOrigins.length === 0) {
     throw new Error(
       'Invalid environment configuration: FRONTEND_URL or CORS_ORIGIN must specify at least one explicit origin in production.'
     );
   }
+
+  const corsOrigins = Array.from(
+    new Set([
+      'http://localhost:5173',
+      ...configuredOrigins,
+      ...devDefaultOrigins,
+    ])
+  );
 
   return {
     nodeEnv: data.NODE_ENV,

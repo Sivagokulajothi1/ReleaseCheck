@@ -25,6 +25,28 @@ describe('GraphQL HTTP API', () => {
     expect(res.body.data.health).toBe('ReleaseCheck API is running');
   });
 
+  it('handles OPTIONS preflight requests to /graphql with proper CORS headers', async () => {
+    const res = await request(appInstance.app)
+      .options('/graphql')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type, Authorization');
+
+    expect(res.status).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe(
+      'http://localhost:5173'
+    );
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+    expect(res.headers['access-control-allow-methods']).toContain('OPTIONS');
+    expect(res.headers['access-control-allow-methods']).toContain('POST');
+    expect(res.headers['access-control-allow-headers']).toContain(
+      'Content-Type'
+    );
+    expect(res.headers['access-control-allow-headers']).toContain(
+      'Authorization'
+    );
+  });
+
   it('2. executes checklistSteps query and returns all 7 steps', async () => {
     const res = await request(appInstance.app)
       .post('/graphql')

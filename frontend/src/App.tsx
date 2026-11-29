@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ListChecks, X } from 'lucide-react';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ReleaseFormSubmitPayload } from './components/ReleaseForm';
 import {
@@ -309,7 +309,10 @@ export function App() {
             className="app-brand"
             onClick={handleBackToList}
           >
-            ReleaseCheck
+            <span className="app-brand__icon" aria-hidden="true">
+              <ListChecks size={19} strokeWidth={2.3} />
+            </span>
+            <span>ReleaseCheck</span>
           </button>
           <p className="app-tagline">Your all-in-one release checklist tool.</p>
         </header>
